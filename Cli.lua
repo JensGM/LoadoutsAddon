@@ -1,253 +1,159 @@
--- imports
-local unpack = unpack or table.unpack
-local formatItemLink = Loadouts.Lib.formatItemLink
-local itemName = Loadouts.Lib.itemName
-local log = Loadouts.Lib.log
+local ES = Loadouts.EquipmentSets
+local Macros = Loadouts.Macros
+local log = Loadouts.log
 local t = Loadouts.Tokens
+local Shared = Loadouts.Shared
 
-local function LogErr(result)
-    if result.isError then
-        result.error:flush()
-    end
-    return result
+local function itemLink(itemID)
+    local _, link = Shared.GetItemInfo(itemID)
+    return link or ("item:" .. itemID)
 end
 
+local function show()
+    local loadouts = ES.getLoadouts()
+    local names = {}
+    for name in pairs(loadouts) do
+        table.insert(names, name)
+    end
+    table.sort(names)
 
--- Function to show equipment sets
-local function showEquipmentSets()
-    local l = log("always")
-        :println("Equipment Sets:")
-        :indent()
-    for loadout, set in pairs(Loadouts_SavedSets) do
-        l:print(loadout):as(t.loadout):println(":"):indent()
-        for slot, itemId in pairs(set) do
-            local as_str = "" .. slot;
-            if not tonumber(slot) then
-                log("error")
-                    :print("Invalid slot: ")
-                    :print(slot)
-                    :flush()
-                set[slot] = nil
+    if #names == 0 then
+        log("always")
+            :print("No loadouts. Name an equipment set like ")
+            :print("Arms -@2h"):as(t.code)
+            :print(" to create the loadout ")
+            :print("2h"):as(t.loadout)
+            :print(".")
+            :flush()
+        return
+    end
+
+    local l = log("always"):println("Loadouts:"):indent()
+    for _, name in ipairs(names) do
+        local loadout = loadouts[name]
+        l:print(name):as(t.loadout)
+            :println(" (set " .. loadout.setName .. "):")
+            :indent()
+        for slot = 1, 19 do
+            local itemID = loadout.items[slot]
+            if itemID then
+                local slotName = Shared.HumanSlotNames[Shared.SlotLocNames[slot]] or tostring(slot)
+                l:print(slotName):as(t.slot)
+                    :print(": ")
+                    :println(itemLink(itemID))
             end
-            l:print(slot):as(t.slot)
-                :print(": ")
-                :print(formatItemLink(itemId))
-                :newline()
         end
         l:popIndent()
     end
     l:flush()
 end
 
--- CLI functions
-
-local function strip(s)
-    return s:gsub("^%s+", ""):gsub("%s+$", "")
-end
-
-local function validateSetName(setName)
-    setName = strip(setName)
-    if setName == nil or setName == "" then
-        return Monad.Result.err(log("error")
-            :print("Loadout name not specified.")
-        )
-    end
-    return Monad.Result.ok(setName)
-end
-
-local createEquipmentSet = Monad.F(LogErr)
-  .. Monad.K(validateSetName)
-  .. Monad.K(Loadouts.Lib.createEquipmentSet)
-
-local removeEquipmentSet = Monad.F(LogErr)
-  .. Monad.K(validateSetName)
-  .. Monad.K(Loadouts.Lib.removeEquipmentSet)
-
-local equipEquipmentSet = Monad.F(LogErr)
-  .. Monad.K(validateSetName)
-  .. Monad.K(Loadouts.Lib.equipEquipmentSet)
-
-local function renameEquipmentSet(oldName, newName)
-    oldName = strip(oldName)
-    newName = strip(newName)
-
-    if not oldName or oldName == "" then
-        log("error")
-            :print("Old loadout name not specified.")
-            :flush()
+local function equip(name)
+    if name == "" then
+        log("error"):print("Loadout name not specified."):flush()
         return
     end
-
-    if not newName or newName == "" then
+    local ok, reason = ES.equip(name)
+    if not ok then
         log("error")
-            :print("New loadout name not specified.")
+            :print("Loadout ")
+            :print(name):as(t.loadout)
+            :print(" " .. reason .. ".")
             :flush()
-        return
     end
-
-    local result = Loadouts.Lib.renameEquipmentSet(oldName, newName)
-    if result.isError then
-        result.error:flush()
-    end
-    return result
-end 
-
-local function clearEquipmentSetSlot(loadout, slotId)
-    loadout = strip(loadout)
-    slotId = strip(slotId)
-    slotId = tonumber(slotId)
-
-    if not loadout or loadout == "" then
-        log("error")
-            :print("Loadout name not specified.")
-            :flush()
-        return
-    end
-
-    if not slotId then
-        log("error")
-            :print("Invalid slot ID: ")
-            :print(slotId)
-            :flush()
-        return
-    end
-
-    local result = Loadouts.Lib.clearEquipmentSetSlot(loadout, slotId)
-    if result.isError then
-        result.error:flush()
-    end
-    return result
 end
 
-local function updateEquipmentSetById(loadout, ...)
-    local result = Loadouts.Lib.updateEquipmentSetById(loadout, ...)
-    result = LogErr(result)
-    return result
+local function setLogLevel(levelName)
+    local level = Loadouts.logLevels[levelName]
+    if not level then
+        log("error"):print("Invalid log level: " .. levelName .. ". Use error, always, info or debug."):flush()
+        return
+    end
+    Loadouts.logger.logLevel = level
+    LoadoutsDB.logLevel = levelName
+    log("always"):print("Log level set to " .. levelName):flush()
 end
 
-local updateCharacterMacros = Loadouts.Lib.updateCharacterMacros
-
-local printColors = Loadouts.Lib.printColors
-local deleteAll = Loadouts.Lib.deleteAllEquipmentSets
-
-local function tutorial(...)
+local function tutorial()
     log("always")
-        :println("Welcome to Loadouts!")
-        :println("To get started, try creating a new loadout with")
-        :indent():println("/loadouts new <loadoutName>"):as(t.cmd):popIndent()
-        :println("Then, add items to the loadout with")
-        :indent():println("/loadouts set <loadoutName> <slotId:>?<itemName>"):as(t.cmd):popIndent()
-        :println("Finally, use the loadout in a macro:")
+        :println("Loadouts reads your Equipment Manager sets.")
+        :println("1. Select a set in the Equipment Manager and tick Loadout.")
+        :println("   The set Arms is renamed Arms -@ld0 and becomes the loadout ld0.")
+        :println("   Rename the set to choose the loadout name, e.g. Arms -@2h.")
+        :println("   Only its main hand, off hand and ranged slots are used.")
+        :println("2. Mark a block in any macro:")
         :indent()
         :println("#showtooltip"):as(t.code)
-        :println("-@<loadoutName>"):as(t.code)
+        :println("-@2h"):as(t.code)
         :println("-@"):as(t.code)
-        :println("/cast [stance:1/2] Spell Reflection"):as(t.code)
-        :println("")
-        :println("Loadouts will add and manage lines between")
-        :print("the ")
-        :print("-@<loadoutName>"):as(t.code)
-        :print(" and ")
-        :print("-@"):as(t.code)
-        :println(" lines.")
+        :println("/cast Mortal Strike"):as(t.code)
         :popIndent()
-        :println("For more information, use /loadouts")
+        :println("3. Loadouts fills the block with /equipslot lines and keeps it")
+        :println("   in sync whenever the set changes.")
         :flush()
 end
 
-local function setLogLevel(loglevel)
-    loglevel = strip(loglevel)
-    if not Loadouts.logLevels[loglevel] then
-        log("error")
-            :print("Invalid log level: ")
-            :print(loglevel)
-            :flush()
-        return
-    end
-    Loadouts.Lib.setLogLevel(loglevel)
-    log("info")
-        :print("Log level set to ")
-        :print(loglevel)
-        :flush()
-end
-
--- CLI Setup
+local commands = {
+    show = {fn = show, help = "", desc = "list loadouts and their weapons"},
+    equip = {fn = equip, help = "<loadout>", desc = "equip the loadout's set"},
+    refresh = {fn = Macros.refresh, help = "", desc = "rewrite macro blocks now"},
+    tutorial = {fn = tutorial, help = "", desc = "how to set things up"},
+    loglevel = {fn = setLogLevel, help = "<error|always|info|debug>", desc = "chat verbosity"},
+}
+local commandOrder = {"show", "equip", "refresh", "tutorial", "loglevel"}
 
 SLASH_LOADOUTS1 = "/loadouts"
 SLASH_LOADOUTS2 = "/loadout"
 SLASH_LOADOUTS3 = "/ld"
 SlashCmdList["LOADOUTS"] = function(msg)
-    local commands = {
-        ["open"] = {
-            fn = function()
-                local fn = Loadouts.UI and Loadouts.UI.OpenUI
-                if fn then
-                    fn()
-                else
-                    log("error")
-                        :println("Loadouts UI not found.")
-                        :flush()
-                end
-            end,
-        },
-        ["set"] = {
-            fn = updateEquipmentSetById,
-            postExec = {updateCharacterMacros},
-            help = "loadoutName (slotId:)?[item name]"
-        },
-        ["equip"] = {fn = equipEquipmentSet, help = "loadoutName"},
-        ["show"] = {fn = showEquipmentSets, help = ""},
-        ["new"] = {fn = createEquipmentSet, help = "loadoutName"},
-        ["rm"] = {
-            fn = removeEquipmentSet,
-            postExec = {updateCharacterMacros},
-            help = "loadoutName"
-        },
-        ["rename"] = {fn = renameEquipmentSet, help = "oldName newName"},
-        ["clear"] = {
-            fn = clearEquipmentSetSlot,
-            postExec = {updateCharacterMacros},
-            help = "loadoutName slotId"
-        },
-        ["refreshMacros"] = {fn = updateCharacterMacros, help = ""},
-        ["tutorial"] = {fn = tutorial, help = ""},
-        ["loglevel"] = {fn = setLogLevel, help = "loglevel"},
-        ["_colors"] = {fn = printColors},
-        ["_deleteAll"] = {fn = deleteAll},
-    }
-
-    local args = {strsplit(" ", msg)}
-    local command = args[1]
-
-    if not command or commands[command] == nil then
-        local l = log("info")
-            :println("Available commands:")
-            :indent()
-        for cmd, fns in pairs(commands) do
-            if fns.help then
-                l = l:print("/loadouts ")
-                    :print(cmd):as(t.cmd)
-                    :print(" ")
-                    :println(fns.help)
-                    :as(t.args)
-            end
+    local command, rest = (msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
+    local cmd = commands[command]
+    if not cmd then
+        local l = log("always"):println("Loadouts commands:"):indent()
+        for _, name in ipairs(commandOrder) do
+            local c = commands[name]
+            l:print("/loadouts ")
+                :print(name):as(t.cmd)
+                :print(" " .. c.help):as(t.args)
+                :println(" - " .. c.desc)
         end
         l:flush()
         return
     end
-
-    local cmd = commands[command]
-    table.remove(args, 1)
-
-    if #args == 0 then
-        cmd.fn()
-    else
-        cmd.fn(unpack(args))
-    end
-
-    for _, postExec in ipairs(cmd.postExec or {}) do
-        postExec(unpack(args))
-    end
+    cmd.fn(rest)
 end
 
-log("info"):print("Loadouts loaded, use /loadouts for commands."):flush()
+-- Addon Compartment (minimap addon dropdown); named in the TOC.
+-- Addon code cannot open the character frame on this client: its OnShow
+-- handles secret values and errors when run tainted. List loadouts instead.
+function Loadouts_OnCompartmentClick()
+    show()
+end
+
+function Loadouts_OnCompartmentEnter(_, menuButton)
+    GameTooltip:SetOwner(menuButton, "ANCHOR_LEFT")
+    GameTooltip:AddLine("Loadouts")
+    GameTooltip:AddLine("Click: list loadouts in chat", 1, 1, 1)
+    GameTooltip:AddLine("/loadouts for commands", 1, 1, 1)
+    GameTooltip:Show()
+end
+
+function Loadouts_OnCompartmentLeave()
+    GameTooltip:Hide()
+end
+
+-- Saved settings
+local frame = CreateFrame("Frame")
+frame:RegisterEvent("ADDON_LOADED")
+frame:SetScript("OnEvent", function(self, _, addon)
+    if addon ~= "Loadouts" then return end
+    self:UnregisterEvent("ADDON_LOADED")
+    if type(LoadoutsDB) ~= "table" then
+        LoadoutsDB = {}
+    end
+    LoadoutsDB.minimap = nil -- left over from the LibDBIcon button
+    local level = Loadouts.logLevels[LoadoutsDB.logLevel]
+    if level then
+        Loadouts.logger.logLevel = level
+    end
+end)

@@ -1,19 +1,18 @@
-## Interface: 11508
-## Interface: 20505
+## Interface: 16001
 ## Title: Loadouts
+## Notes: Keeps /equipslot lines in your macros in sync with Equipment Manager sets.
 ## Author: Jens
-## Version: 1.0
-## Dependencies: LibDBIcon-1.0
-## SavedVariablesPerCharacter: Loadouts_SavedSets
+## Version: 3.0
+## IconTexture: Interface\Icons\INV_Sword_27
 ## SavedVariables: LoadoutsDB
+## SavedVariablesPerCharacter: LoadoutsCharDB
+## AddonCompartmentFunc: Loadouts_OnCompartmentClick
+## AddonCompartmentFuncOnEnter: Loadouts_OnCompartmentEnter
+## AddonCompartmentFuncOnLeave: Loadouts_OnCompartmentLeave
 
-embeds.xml
-
-Monad.lua
 Shared.lua
 Logger.lua
-Lib.lua
-UI.lua
-MinimapButton.lua
+EquipmentSets.lua
+Macros.lua
+EquipmentManagerUI.lua
 Cli.lua
-Loadouts.lua
