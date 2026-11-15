@@ -2,7 +2,7 @@
 ## Title: Loadouts
 ## Notes: Keeps /equipslot lines in your macros in sync with Equipment Manager sets.
 ## Author: Jens
-## Version: 3.0
+## Version: 3.0.0
 ## IconTexture: Interface\Icons\INV_Sword_27
 ## SavedVariables: LoadoutsDB
 ## SavedVariablesPerCharacter: LoadoutsCharDB
