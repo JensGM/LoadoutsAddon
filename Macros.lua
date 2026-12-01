@@ -185,6 +185,30 @@ end
 local pending = false   -- a refresh was requested during combat
 local updating = false  -- guards against UPDATE_MACROS fired by our own EditMacro
 
+local function charDB()
+    if type(LoadoutsCharDB) ~= "table" then LoadoutsCharDB = {} end
+    return LoadoutsCharDB
+end
+
+-- Everything the blocks are built from: the loadouts (names, weapon slots,
+-- item IDs) and the text of the macros that have marker lines.
+local function inputs(loadouts, macros)
+    local parts = {}
+    for name, loadout in pairs(loadouts) do
+        local slots = {}
+        for slot, itemID in pairs(loadout.items) do
+            table.insert(slots, slot .. "=" .. itemID)
+        end
+        table.sort(slots)
+        table.insert(parts, name .. ":" .. table.concat(slots, ","))
+    end
+    table.sort(parts)
+    for _, macro in ipairs(macros) do
+        table.insert(parts, macro.body)
+    end
+    return table.concat(parts, "\n")
+end
+
 function M.refresh()
     if updating then return end
     -- Macros cannot be edited in combat; retry once combat ends.
@@ -208,13 +232,30 @@ function M.refresh()
         for key in pairs(warned) do
             if not seen[key] then warned[key] = nil end
         end
+        -- Remember the state the macros were left in; see onChanged.
+        if setsLoaded and #macros > 0 then
+            charDB().written = inputs(loadouts, M.findMacros())
+        end
     end)
     updating = false
     if not ok then error(err, 0) end
 end
 
+-- EQUIPMENT_SETS_CHANGED and UPDATE_MACROS do not have to mean an edit; the
+-- client may also send them, any number of times, while sets and macros
+-- load at login. Macros are rewritten only when the loadouts or the marked
+-- macros differ from the state the last refresh left them in, which is
+-- saved per character, so logging in never edits a macro.
+local function onChanged()
+    -- Nothing to write without sets or marked macros, and at login either
+    -- may simply not be loaded yet.
+    if #(C_EquipmentSet.GetEquipmentSetIDs() or {}) == 0 then return end
+    local macros = M.findMacros()
+    if #macros == 0 then return end
+    if inputs(ES.getLoadouts(), macros) ~= charDB().written then M.refresh() end
+end
+
 local frame = CreateFrame("Frame")
-frame:RegisterEvent("PLAYER_LOGIN")
 frame:RegisterEvent("EQUIPMENT_SETS_CHANGED")
 frame:RegisterEvent("UPDATE_MACROS")
 frame:RegisterEvent("PLAYER_REGEN_ENABLED")
@@ -224,9 +265,9 @@ frame:SetScript("OnEvent", function(_, event, itemID)
         if pending then M.refresh() end
     elseif event == "GET_ITEM_INFO_RECEIVED" then
         -- This event fires for every item the client loads; only react to
-        -- the ones a macro block is waiting for.
+        -- the ones a block written by the last refresh is waiting for.
         if hasUncachedNames and uncachedItems[itemID] then M.refresh() end
     else
-        M.refresh()
+        onChanged()
     end
 end)

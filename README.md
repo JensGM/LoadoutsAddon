@@ -57,8 +57,11 @@ A block needs both lines: `-@<tag>` and, below it, `-@`, each on its own
 line. A marker without its partner is reported in chat and the macro is left
 alone. Everything between the two lines belongs to the addon; do not put
 your own lines there. Keep tags to 4 characters or fewer (longer ones work
-but are reported), since macros are limited to 255 characters. Macros are not edited during combat; pending updates
-are applied when combat ends. A macro that would exceed 255 characters is
+but are reported), since macros are limited to 255 characters. Macros are
+rewritten when a loadout's weapons or name change, when you save a macro
+that has a block, and on `/loadouts refresh`; logging in does not edit them.
+Macros are not edited during combat; pending updates are applied when combat
+ends. A macro that would exceed 255 characters is
 left alone and reported.
 
 ## Commands
