@@ -1,10 +1,9 @@
 Loadouts.colorScheme = {
     white = "FFFFFF",
-    cyan = "00E7F0",
+    red = "F04040",
     blue = "0050F0",
     lightBlue = "009DF0",
     teal = "00F0A7",
-    darkBlue = "0004F0",
     skyBlue = "56BAF0",
 }
 
@@ -14,9 +13,6 @@ end
 
 Loadouts.LogLevel = Loadouts.LogLevel or {}
 Loadouts.LogLevel.__index = Loadouts.LogLevel
-Loadouts.LogLevel.__eq = function(a, b)
-    return a.value == b.value
-end
 Loadouts.LogLevel.__lt = function(a, b)
     return a.value < b.value
 end
